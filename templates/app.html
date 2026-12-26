@@ -1,0 +1,50 @@
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ session.csrf }}">{% endmacro %}
+{% macro table(heads, data) %}<div class="scroll"><table><tr>{% for h in heads %}<th>{{ h }}</th>{% endfor %}</tr>
+{% for r in data %}<tr>{% for c in r %}<td>{{ c if c is not none else '-' }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ heads|length }}">Nothing here yet.</td></tr>{% endfor %}</table></div>{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inventory</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+{% if nav %}<header><b>Inventory</b><nav>{% for n in nav %}<a class="{{ 'on' if n == page }}" href="/{{ n }}">{{ n|title }}</a>{% endfor %}</nav>
+<form method="post" action="/logout">{{ csrf() }}<button>Log out</button></form></header>{% endif %}
+<main>
+{% for m in get_flashed_messages() %}<p class="msg">{{ m }}</p>{% endfor %}
+{% if page == 'login' %}
+<form method="post" class="login">{{ csrf() }}<h2>Inventory</h2><input name="username" placeholder="Username" required><input name="password" type="password" placeholder="Password" required><button>Log in</button></form>
+{% else %}<h2>{{ page|title }}</h2>{% endif %}
+
+{% if page == 'dashboard' %}
+<div class="stats"><div>Products<b>{{ products|length }}</b></div><div>Low stock<b>{{ low|length }}</b></div><div>Movements today<b>{{ today }}</b></div><div>Stock value<b>৳{{ '{:,.0f}'.format(value) }}</b></div></div>
+<h3>Reorder soon</h3>
+<div class="scroll"><table><tr><th>SKU</th><th>Product</th><th>In stock</th><th>Reorder level</th></tr>{% for p in low %}<tr><td>{{ p.sku }}</td><td>{{ p.name }}</td><td class="low">{{ p.qty }} {{ p.unit }}</td><td>{{ p.reorder_level }}</td></tr>{% else %}<tr><td colspan="4">Stock levels are fine.</td></tr>{% endfor %}</table></div>
+
+{% elif page == 'products' %}
+<form method="post" class="row">{{ csrf() }}<input name="sku" placeholder="SKU" required><input name="name" placeholder="Name" required><input name="category" placeholder="Category" required><input name="unit" placeholder="Unit (pcs, kg)" required><input name="price" type="number" min="0" step="0.01" placeholder="Unit price" required><input name="reorder" type="number" min="0" placeholder="Reorder level" required><button>Save product</button></form>
+<p class="muted">Enter an existing SKU to edit that product.</p><input class="search" placeholder="Search name, SKU or category">
+<div class="scroll"><table><tr><th>SKU</th><th>Name</th><th>Category</th><th>Stock</th><th>Price</th><th></th></tr>{% for p in products %}<tr><td>{{ p.sku }}</td><td>{{ p.name }}</td><td>{{ p.category }}</td><td class="{{ 'low' if p.qty <= p.reorder_level }}">{{ p.qty }} {{ p.unit }}</td><td>৳{{ p.price }}</td>
+<td><form method="post" data-confirm="Archive this product?">{{ csrf() }}<input type="hidden" name="archive" value="{{ p.id }}"><button class="link">Archive</button></form></td></tr>{% endfor %}</table></div>
+
+{% elif page == 'stock' %}
+<form method="post" class="row">{{ csrf() }}<select name="product" required><option value="">Product</option>{% for p in products %}<option value="{{ p.id }}">{{ p.sku }} - {{ p.name }} ({{ p.qty }})</option>{% endfor %}</select>
+<select name="type">{% for t in types %}<option>{{ t }}</option>{% endfor %}</select><input name="qty" type="number" placeholder="Quantity" required>
+<select name="supplier"><option value="">No supplier</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select><input name="ref" placeholder="Invoice no. or reason" required><button>Record movement</button></form>
+<p class="muted">For Adjust, use a negative number to reduce stock.</p>
+
+{% elif page == 'suppliers' %}
+<form method="post" class="row">{{ csrf() }}<input name="name" placeholder="Supplier name" required><input name="phone" placeholder="Phone"><button>Add supplier</button></form>
+<div class="scroll"><table><tr><th>Name</th><th>Phone</th></tr>{% for s in suppliers %}<tr><td>{{ s.name }}</td><td>{{ s.phone }}</td></tr>{% endfor %}</table></div>
+
+{% elif page == 'users' %}
+<form method="post" class="row">{{ csrf() }}<input name="username" placeholder="Username" required><input name="password" type="password" minlength="6" placeholder="Password" required><select name="role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select><button>Add user</button></form>
+{{ table(['Username', 'Role'], users) }}
+
+{% elif page == 'report' %}
+<form class="row"><input type="date" name="from" value="{{ request.args.from }}"><input type="date" name="to" value="{{ request.args.to }}">
+<select name="product"><option value="">All products</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
+<select name="supplier"><option value="">All suppliers</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+<select name="type"><option value="">All types</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select><button>Filter</button>
+<a href="{{ url_for('export', **request.args) }}">Download CSV</a><button type="button" id="print">Print</button></form>
+{{ table(['Time', 'SKU', 'Product', 'Type', 'Qty', 'Supplier', 'Reference', 'User'], moves) }}
+{% endif %}
+</main><script src="{{ url_for('static', filename='script.js') }}"></script></body></html>
